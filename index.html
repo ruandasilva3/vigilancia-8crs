@@ -119,19 +119,23 @@ tr.flots>td{background:#F7FAFA;padding:4px 8px 12px 30px}
       <a href="#ped-trimestral">Pedido Hanseníase</a>
       <a href="#ped-tb">Pedido Tuberculose</a>
       <a href="#ped-analise" class="soReg">Análise de pedidos</a>
+      <a href="#ped-envios" class="soMun">Acompanhar envios</a>
     </div></div>
     <div class="grp"><button type="button" class="sec" aria-expanded="false">Toxoplasmose<span class="seta">›</span></button><div class="itens">
       <a href="#toxo-pacientes">Pacientes</a>
       <a href="#toxo-dispensacoes">Dispensações</a>
       <a href="#toxo-estoque">Estoque e prestação</a>
     </div></div>
-    <div class="grp"><button type="button" class="sec" aria-expanded="false">Farmácia<span class="seta">›</span></button><div class="itens">
+    <div class="grp soMun"><button type="button" class="sec" aria-expanded="false">Talidomida<span class="seta">›</span></button><div class="itens">
+      <a href="#tali-pacientes">Pacientes</a>
+      <a href="#tali-dispensacoes">Dispensações</a>
+    </div></div>
+    <div class="grp soRegAlm"><button type="button" class="sec" aria-expanded="false">Farmácia<span class="seta">›</span></button><div class="itens">
       <a href="#farm-estoque" class="soRegAlm">Estoque</a>
       <a href="#farm-historico" class="soRegAlm">Histórico</a>
       <a href="#farm-almox" class="soRegAlm">Almoxarifado</a>
-      <a href="#farm-recebidos" class="soMun">Medicamentos recebidos</a>
-      <a href="#tali-pacientes">Talidomida · Pacientes</a>
-      <a href="#tali-dispensacoes">Talidomida · Dispensações</a>
+      <a href="#tali-pacientes" class="soReg">Talidomida · Pacientes</a>
+      <a href="#tali-dispensacoes" class="soReg">Talidomida · Dispensações</a>
     </div></div>
     <div class="grp"><button type="button" class="sec" aria-expanded="false">SINAN<span class="seta">›</span></button><div class="itens">
       <a href="#sinan-mh">Hanseníase</a>
@@ -291,13 +295,13 @@ const ROTAS = {
   'ped-trimestral': ['Pedido Hanseníase', vTrimestral], 'ped-tb': ['Pedido Tuberculose', vTrimestralTB], 'ped-analise': ['Análise de pedidos', vAnalise],
   'toxo-pacientes': ['Toxoplasmose · Pacientes', vToxoPac], 'toxo-dispensacoes': ['Toxoplasmose · Dispensações', vToxoDisp], 'toxo-estoque': ['Toxoplasmose · Estoque e prestação de contas', vToxoEst],
   'sinan-mh': ['SINAN · Hanseníase', () => vSinan('MH')], 'sinan-tb': ['SINAN · Tuberculose', () => vSinan('TB')],
-  'farm-estoque': ['Farmácia · Estoque', vFarmEstoque], 'farm-historico': ['Farmácia · Histórico', vFarmHist], 'farm-recebidos': ['Farmácia · Medicamentos recebidos', vFarmReceb], 'farm-almox': ['Farmácia · Almoxarifado', vFarmAlmox]
+  'farm-estoque': ['Farmácia · Estoque', vFarmEstoque], 'farm-historico': ['Farmácia · Histórico', vFarmHist], 'farm-almox': ['Farmácia · Almoxarifado', vFarmAlmox], 'ped-envios': ['Pedidos · Acompanhar envios', vFarmReceb]
 };
 function render() {
-  let r = location.hash.slice(1); if (!ROTAS[r] || (r === 'ped-analise' && !isReg()) || (['farm-estoque', 'farm-historico'].includes(r) && !isReg() && !isAlm()) || (r === 'farm-recebidos' && isReg()) || (r === 'farm-almox' && !isReg() && !isAlm())) r = 'inicio';
+  let r = location.hash.slice(1); if (!ROTAS[r] || (r === 'ped-analise' && !isReg()) || (r === 'ped-envios' && (isReg() || isAlm())) || (['farm-estoque', 'farm-historico'].includes(r) && !isReg() && !isAlm()) || (r === 'farm-almox' && !isReg() && !isAlm())) r = 'inicio';
   if (isAlm() && !['farm-almox', 'farm-estoque', 'farm-historico'].includes(r)) r = 'farm-almox';
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + r));
-  const ativo = document.querySelector('nav a.on'), gAtivo = ativo && ativo.closest('.grp'); if (gAtivo && !gAtivo.classList.contains('aberto')) abrirGrupo(gAtivo);
+  const ativo = [...document.querySelectorAll('nav a.on')].find(a => !a.classList.contains('hide') && !a.closest('.grp.hide')), gAtivo = ativo && ativo.closest('.grp'); if (gAtivo && !gAtivo.classList.contains('aberto')) abrirGrupo(gAtivo);
   $('titulo').textContent = ROTAS[r][0];
   $('main').innerHTML = ROTAS[r][1]();
 }
@@ -326,6 +330,8 @@ function vInicio() {
       <div class="l"><a href="#sinan-mh">MH: pendências em aberto</a><b>${pm}</b></div>
       <div class="l"><a href="#sinan-tb">TB: pendências em aberto</a><b>${pt}</b></div>
       <div class="l"><a href="#toxo-pacientes">Toxoplasmose: em tratamento</a><b>${tx}</b></div>
+      ${(() => { const pr = D.farm_movs.filter(f => f.tipo === 'saida' && !f.estornado && f.municipio === m && f.situacao === 'separado').length;
+        return pr ? `<div class="l"><a href="#${isReg() ? 'farm-almox' : 'ped-envios'}">Envios prontos para retirada</a><span class="chip c-info">${pr}</span></div>` : ''; })()}
       <div class="l"><a href="#toxo-estoque">Prestação toxo (${triOf(hojeISO()).slice(6)}º tri)</a>${est ? '<span class="chip c-ok">Enviada</span>' : '<span class="chip c-warn">Pendente</span>'}</div>
       ${obs ? `<span class="chip ${isReg() ? 'c-info' : 'c-bad'}">${obs} ${isReg() ? 'corrigida(s) pelo município, para conferir' : 'pendência(s) para corrigir'}</span>` : ''}</div>`;
   };
@@ -557,7 +563,7 @@ function itensHtml(p) {
 }
 function cardPed(p, acoes) {
   return `<div class="ped"><div class="row"><div><b>${(p.modalidade === 'extra' ? 'Pedido extra ' : 'Pedido trimestral ') + (p.tipo === 'trimestral_tb' ? 'TB' : 'MH') + ' · ' + esc(p.referencia || '') + (p.tipo === 'trimestral_tb' ? ' · ' + ESQ[p.itens.esquema].nome : '')}</b>${p.modalidade === 'extra' ? ' <span class="chip c-info">Extra</span>' : ''}
-      <div class="sub">${isReg() ? p.municipio + ' · ' : ''}enviado em ${fmtD((p.criado_em || '').slice(0, 10))}${p.analisado_em ? ' · analisado em ' + fmtD(p.analisado_em.slice(0, 10)) : ''}</div></div>${chipSt(p.status)}</div>
+      <div class="sub">${isReg() ? p.municipio + ' · ' : ''}enviado em ${fmtD((p.criado_em || '').slice(0, 10))}${p.analisado_em ? ' · analisado em ' + fmtD(p.analisado_em.slice(0, 10)) : ''}</div></div><div>${chipSt(p.status)}${farmSaidaDe(p.id) ? chipFSit(farmSaidaDe(p.id)) : ''}</div></div>
     <div class="tw">${itensHtml(p)}</div>${p.obs ? `<div><span class="sub">Observação da regional:</span> ${esc(p.obs)}</div>` : ''}${acoes || ''}</div>`;
 }
 function historico(tipo) {
@@ -1218,9 +1224,9 @@ async function fExportar() {
 /* ---------- município: o que recebeu ---------- */
 function vFarmReceb() {
   const L = D.farm_movs.filter(m => m.tipo === 'saida' && !m.estornado && m.municipio === perfil).sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id);
-  return `<div class="sub">Medicamentos enviados pela regional ao seu município, com lote e validade. Use para conferir o recebimento e a prestação de contas.</div>
-    <div class="card"><div class="tw"><table><thead><tr><th>Data</th><th>Referência</th><th>Medicamento</th><th>Lote</th><th>Validade</th><th class="n">Quantidade</th></tr></thead><tbody>
-    ${L.flatMap(m => m.itens.map((i, k) => `<tr><td>${k ? '' : fmtD(m.data)}</td><td>${k ? '' : esc(m.obs || '') + '<div>' + chipFSit(m) + '</div>'}</td><td><b>${esc(fmed(i.med_id).nome)}</b></td><td>${esc(i.lote)}</td><td>${fmtV(i.validade)} ${diasAte(i.validade) < 0 ? '<span class="chip c-bad">Vencido</span>' : diasAte(i.validade) <= 90 ? '<span class="chip c-warn">Vence em breve</span>' : ''}</td><td class="n">${fnum(i.qtd)}</td></tr>`)).join('')
+  return `<div class="sub">O que a regional autorizou para o seu município, com lote e validade. Quando aparecer <b>Pronto para retirada</b>, os medicamentos já estão embalados no 8º CRS.</div>
+    <div class="card"><div class="tw"><table><thead><tr><th>Autorizado em</th><th>Referência · situação</th><th>Medicamento</th><th>Lote</th><th>Validade</th><th class="n">Quantidade</th></tr></thead><tbody>
+    ${L.flatMap(m => m.itens.map((i, k) => `<tr><td>${k ? '' : fmtD(m.data)}</td><td>${k ? '' : esc(m.obs || '') + '<div>' + chipFSit(m) + '</div>' + (m.separado_em ? `<div class="sub">Embalado em ${fdt(m.separado_em)}</div>` : '') + (m.retirado_em ? `<div class="sub">Retirado por ${esc(m.retirado_por || '—')} em ${fdt(m.retirado_em)}</div>` : '')}</td><td><b>${esc(fmed(i.med_id).nome)}</b></td><td>${esc(i.lote)}</td><td>${fmtV(i.validade)} ${diasAte(i.validade) < 0 ? '<span class="chip c-bad">Vencido</span>' : diasAte(i.validade) <= 90 ? '<span class="chip c-warn">Vence em breve</span>' : ''}</td><td class="n">${fnum(i.qtd)}</td></tr>`)).join('')
       || '<tr><td colspan="6" class="empty">Nenhum envio registrado ainda.</td></tr>'}</tbody></table></div></div>`;
 }
 
