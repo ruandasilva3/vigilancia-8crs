@@ -987,7 +987,9 @@ async function exportarToxo(tri, mun) {
 /* ======================= FARMÁCIA · ABASTECIMENTO ======================= */
 const FIM_MES = ym => { const [y, m] = ym.split('-').map(Number); return `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`; };
 const parseMes = v => { v = String(v || '').trim(); let m = v.match(/^(\d{4})-(\d{1,2})/); if (m) return `${m[1]}-${pad(+m[2])}`;
-  m = v.match(/^(\d{1,2})\/(\d{2}|\d{4})$/); if (m && +m[1] >= 1 && +m[1] <= 12) return `${m[2].length === 2 ? '20' + m[2] : m[2]}-${pad(+m[1])}`; return null; };
+  m = v.match(/^(\d{1,2})\/(\d{2}|\d{4})$/) || v.match(/^(\d{2})(\d{2}|\d{4})$/); if (m && +m[1] >= 1 && +m[1] <= 12) return `${m[2].length === 2 ? '20' + m[2] : m[2]}-${pad(+m[1])}`; return null; };
+const mascMes = v => { const d = String(v).replace(/\D/g, '').slice(0, 6); return d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; };
+const mesBRv = ym => ym ? ym.slice(5, 7) + '/' + ym.slice(0, 4) : '';
 const fmtV = v => v ? v.slice(5, 7) + '/' + v.slice(2, 4) : '—';
 const diasAte = v => v ? Math.round((new Date(v.slice(0, 10) + 'T12:00:00') - new Date(hojeISO() + 'T12:00:00')) / 864e5) : null;
 const fnum = x => Number(x || 0).toLocaleString('pt-BR');
@@ -1125,9 +1127,11 @@ let FR = null;
 function formFarmRec(mid) {
   if (!fMedsOrd().length) { toast('Cadastre os medicamentos primeiro.'); return; }
   FR = { rows: [{ med_id: mid || fMedsOrd()[0].id, lote: '', val: '', qtd: '' }] };
-  dlg(`<form id="fFR"><h2>${mid ? 'Incluir lote' : 'Receber remessa'}</h2><div class="sub">Lance todos os itens da guia, uma linha por lote. Mesmo medicamento e mesmo lote somam ao saldo que já existe.</div>
+  dlg(`<form id="fFR"><h2>${mid ? 'Incluir lote' : 'Receber remessa'}</h2><div class="sub">Uma linha por lote. Validade: digite só os números (0129 vira 01/29). <b>Enter</b> passa para o próximo campo; na quantidade, abre a próxima linha com o mesmo medicamento. Mesmo medicamento e mesmo lote somam ao saldo que já existe.</div>
     <div class="grid"><label>Data de recebimento<input type="date" id="frData" value="${hojeISO()}" required></label><label>Origem<input id="frOrig" value="SESPA / DAF – Belém"></label><label>Documento / guia<input id="frDoc" placeholder="Nº da guia ou nota"></label></div>
-    <div id="frRows"></div><div><button type="button" class="btn sm sec" data-a="frAdd">+ Adicionar lote</button></div>
+    <div id="frRows"></div><div class="gap"><button type="button" class="btn sm sec" data-a="frAdd">+ Adicionar lote</button><button type="button" class="btn sm sec" data-a="frColar">Colar da planilha (Excel)</button></div>
+    <div id="frCola" class="hide" style="display:flex;flex-direction:column;gap:8px"><div class="sub">Copie do Excel as colunas <b>Medicamento · Lote · Validade · Quantidade</b> (nessa ordem) e cole abaixo. O medicamento pode ser o nome ou o código (BLA, RHZE…).</div>
+      <textarea id="frTxt" rows="6" placeholder="Blister PQT-U Adulto	PK8183	01/2029	120"></textarea><div class="gap"><button type="button" class="btn sm" data-a="frColarOk">Preencher as linhas</button><span class="sub" id="frColaMsg"></span></div></div>
     <div class="row"><span class="err" id="frErr"></span><div class="gap"><button type="button" class="btn sec" data-a="fechar">Cancelar</button><button class="btn">Dar entrada</button></div></div></form>`);
   frRender();
   $('fFR').onsubmit = async e => { e.preventDefault();
@@ -1140,8 +1144,8 @@ function formFarmRec(mid) {
 }
 function frRender() {
   $('frRows').innerHTML = FR.rows.map((r, i) => `<div class="frow fr"><label>Medicamento<select data-fr="${i}" data-k="med_id">${fMedOpts(r.med_id)}</select></label>
-    <label>Lote<input data-fr="${i}" data-k="lote" value="${esc(r.lote)}" placeholder="PK8183"></label>
-    <label>Validade<input type="month" data-fr="${i}" data-k="val" value="${esc(r.val)}" placeholder="AAAA-MM"></label>
+    <label>Lote<input data-fr="${i}" data-k="lote" value="${esc(r.lote)}" placeholder="PK8183" autocomplete="off"></label>
+    <label>Validade<input data-fr="${i}" data-k="val" value="${esc(r.val)}" placeholder="MM/AA" inputmode="numeric" maxlength="7" autocomplete="off" style="${r.val && !parseMes(r.val) ? 'border-color:var(--badk)' : ''}"></label>
     <label>Quantidade<input type="number" min="1" inputmode="numeric" data-fr="${i}" data-k="qtd" value="${esc(r.qtd)}"></label>
     <button type="button" class="btn sm red" data-a="frRm" data-i="${i}" aria-label="Remover linha">×</button></div>`).join('');
 }
@@ -1163,7 +1167,7 @@ function formFarmMed(m) {
 }
 function formFarmLote(l) {
   dlg(`<form id="fFL"><h2>Editar lote · ${esc(fmed(l.med_id).nome)}</h2><div class="sub">Se mudar a quantidade, a diferença fica no histórico como ajuste.</div><div class="grid">
-    <label>Lote<input id="flLote" required value="${esc(l.lote)}"></label><label>Validade<input type="month" id="flVal" required value="${l.validade.slice(0, 7)}"></label>
+    <label>Lote<input id="flLote" required value="${esc(l.lote)}"></label><label>Validade<input id="flVal" required value="${mesBRv(l.validade.slice(0, 7))}" placeholder="MM/AA" inputmode="numeric" maxlength="7" autocomplete="off"></label>
     <label>Quantidade em estoque<input type="number" min="0" id="flQtd" required value="${l.quantidade}"></label><label>Motivo do ajuste<input id="flMot" placeholder="Ex.: contagem, avaria"></label></div>
     <div class="row"><span class="err" id="flErr"></span><div class="gap"><button type="button" class="btn sec" data-a="fechar">Cancelar</button><button class="btn">Salvar</button></div></div></form>`);
   $('fFL').onsubmit = async e => { e.preventDefault();
@@ -1357,6 +1361,37 @@ document.addEventListener('click', async e => {
   if (a === 'faPdf') notaPDF(m);
   if (a === 'faWord') { try { await notaWord(m); } catch (er) { console.error(er); toast('Não foi possível gerar a nota em Word.'); } }
 });
+
+/* ---------- remessa: máscara da validade, Enter para andar, colar do Excel ---------- */
+document.addEventListener('input', e => {
+  const t = e.target;
+  if ((t.dataset.k === 'val' && t.dataset.fr !== undefined) || t.id === 'flVal') { const v = mascMes(t.value); if (v !== t.value) t.value = v;
+    if (t.dataset.fr !== undefined && FR) FR.rows[+t.dataset.fr].val = v; t.style.borderColor = v.length >= 5 && !parseMes(v) ? 'var(--badk)' : ''; }
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.closest('#fFR') || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'BUTTON') return;
+  e.preventDefault();
+  const t = e.target, campos = [...$('fFR').querySelectorAll('input, select')].filter(x => !x.closest('.hide'));
+  if (t.dataset.k === 'qtd' && +t.dataset.fr === FR.rows.length - 1) {
+    FR.rows.push({ med_id: FR.rows[FR.rows.length - 1].med_id, lote: '', val: '', qtd: '' }); frRender();
+    $('frRows').querySelector(`[data-fr="${FR.rows.length - 1}"][data-k="lote"]`).focus(); return;
+  }
+  const i = campos.indexOf(t); if (i >= 0 && campos[i + 1]) campos[i + 1].focus();
+});
+function frColar() {
+  const linhas = $('frTxt').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean), novas = [], erro = [];
+  const acha = txt => { const n = norm(txt), ms = fMedsOrd();
+    return ms.find(m => (m.codigo || '') === n.replace(/ /g, '_')) || ms.find(m => norm(m.nome) === n) || ms.find(m => norm(m.nome).startsWith(n)) || ms.find(m => norm(m.nome).includes(n)); };
+  linhas.forEach((l, k) => { const c = l.split(/\t|;/).map(x => x.trim()); if (c.length < 4) { erro.push(`linha ${k + 1}: faltam colunas`); return; }
+    const m = acha(c[0]), ym = parseMes(c[2].replace(/\s/g, '')) || parseMes((parseD(c[2]) || '').slice(0, 7)), q = parseInt(String(c[3]).replace(/\D/g, ''));
+    if (!m) { erro.push(`linha ${k + 1}: medicamento "${c[0]}" não encontrado`); return; }
+    novas.push({ med_id: m.id, lote: c[1].toUpperCase(), val: ym ? mesBRv(ym) : c[2], qtd: q ? String(q) : '' }); });
+  FR.rows = FR.rows.filter(r => r.lote.trim() || r.val || r.qtd).concat(novas); if (!FR.rows.length) FR.rows.push({ med_id: fMedsOrd()[0].id, lote: '', val: '', qtd: '' });
+  frRender(); $('frColaMsg').textContent = `${novas.length} linha(s) preenchida(s).` + (erro.length ? ' Não entraram: ' + erro.join('; ') + '.' : ' Confira antes de dar entrada.');
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return;
+  if (b.dataset.a === 'frColar') { $('frCola').classList.toggle('hide'); if (!$('frCola').classList.contains('hide')) $('frTxt').focus(); }
+  if (b.dataset.a === 'frColarOk') frColar(); });
 
 /* ---------- eventos da farmácia ---------- */
 document.addEventListener('input', e => {
